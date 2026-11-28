@@ -7,7 +7,7 @@
       "id": "bobs_rig",
       "name": "Bob's Rig",
       "tagline": "Game animation controls around your original skeleton",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "type": "add-on",
       "maintainer": "King Bob",
       "license": [
@@ -21,9 +21,9 @@
         "Animation",
         "Rigging"
       ],
-      "archive_url": "./bobs_rig-0.2.0.zip",
-      "archive_size": 74364,
-      "archive_hash": "sha256:c8b3bf850fefefe874de7c5feff746d9dc5d9100befd39b781929bb3b9aa9c19"
+      "archive_url": "./bobs_rig-0.2.1.zip",
+      "archive_size": 74514,
+      "archive_hash": "sha256:fb50ee2a4e4b39c2c799bc64f1215a2cdef8f6587ee834147954254d483a5181"
     }
   ]
 }

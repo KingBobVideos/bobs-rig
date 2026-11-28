@@ -1,11 +1,11 @@
-BOB'S RIG 0.2.0 - FREE BLENDER EXTENSION
+BOB'S RIG 0.2.1 - FREE BLENDER EXTENSION
 
 INSTALLATION
 Requires Blender 5.2 or newer; tested in Blender 5.2.2 LTS on Windows.
 1. Disable the old legacy Bob's Rig add-on before enabling this extension.
    They provide the same controls and must not be enabled together.
 2. Open Preferences > Get Extensions > menu > Install from Disk.
-3. Select bobs_rig-0.2.0.zip and enable the extension.
+3. Select bobs_rig-0.2.1.zip and enable the extension.
 4. Select your armature and open the Bob's Rig sidebar in the 3D View.
 
 Existing character rigs are not rebuilt by installation. Their saved bone

@@ -225,7 +225,7 @@ class BOBRIG_PT_Main(bpy.types.Panel):
         box.label(text='Bakes original bones in place.')
         layout.separator()
         layout.operator('bobs_rig.remove', icon='TRASH')
-        layout.label(text="Bob's Rig 0.2.0")
+        layout.label(text="Bob's Rig 0.2.1")
 
 
 CLASSES = (BOBRIG_Settings, BOBRIG_OT_Detect, BOBRIG_OT_Build, BOBRIG_OT_Remove,

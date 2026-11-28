@@ -6,7 +6,7 @@ Free Blender extension by King Bob for game animation controls around your exist
 
 Requires Blender 5.2 or newer. Tested on Blender 5.2.2 LTS on Windows.
 
-**[Download Bob's Rig 0.2.0](https://kingbobvideos.github.io/bobs-rig/bobs_rig-0.2.0.zip)**
+**[Download Bob's Rig 0.2.1](https://kingbobvideos.github.io/bobs-rig/bobs_rig-0.2.1.zip)**
 
 Disable the old legacy Bob's Rig add-on first. Then open Blender Preferences > Get Extensions > menu > Install from Disk and choose the ZIP.
 

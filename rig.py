@@ -557,11 +557,10 @@ def recalibrate(a):
         if not points:
             raise ValueError('No weighted foot surface: ' + fn)
         forward = Vector(config['forward'])
-        toe_floor = min((p.z for p, w in points if w > .7), default=None)
-        if toe_floor is None:
-            raise ValueError('Toe weights are missing: ' + tn)
+        toe_cutoff, patch_cutoff = contact.toe_weight_cutoffs(points, tn)
+        toe_floor = min(p.z for p, w in points if w > toe_cutoff)
         ball = Vector(config['ball'])
-        patch = [i for i, (p, w) in enumerate(points) if w > .5
+        patch = [i for i, (p, w) in enumerate(points) if w > patch_cutoff
                  and (p - ball).dot(forward) > a.data.bones[tn].length * .15
                  and p.z < toe_floor + config['size'] * .035]
         if not patch:

@@ -145,6 +145,14 @@ def register(load=True):
         load_configs()
 
 
+def toe_weight_cutoffs(points, toe_name):
+    """Select toe support relative to the strongest available skin influence."""
+    peak = max((w for _, w in points), default=0.)
+    if peak <= 1e-6:
+        raise ValueError('Toe weights are missing: ' + toe_name)
+    return min(.7, peak * .9), min(.5, peak * .8)
+
+
 def build_model(a=None,pairs=None):
  """Build paired contacts without editing any existing bone or vertex group.
  pairs maps a suffix to (foot, toe, shin, thigh); omitted pairs use Smash names.
@@ -167,14 +175,15 @@ def build_model(a=None,pairs=None):
     weights={o.vertex_groups[g.group].name:g.weight for g in vertex.groups};toe_weight=sum(weights.get(n,0.) for n in toe_family);total=weights.get(fn,0.)+toe_weight
     if total>.99:points.append((xf@vertex.co,toe_weight/total))
   if not points:raise ValueError('No foot mesh weights: '+fn)
+  toe_cutoff,patch_cutoff=toe_weight_cutoffs(points,tn)
   if forward.length<1e-6:
-   front=[p for p,w in points if w>.7];back=[p for p,w in points if w<.3]
+   front=[p for p,w in points if w>toe_cutoff];back=[p for p,w in points if w<.3]
    if not front or not back:raise ValueError('Cannot infer the anatomical toe direction: '+tn)
    forward=sum(front,Vector())/len(front)-sum(back,Vector())/len(back);forward.z=0.
    if forward.length<1e-6:raise ValueError('Cannot infer the anatomical toe direction: '+tn)
    forward.normalize();hinge=Vector((0,0,1)).cross(forward).normalized()
-  floor_z=min(p.z for p,w in points);size=max((ball-ankle).length,toe.length);toe_floor=min(p.z for p,w in points if w>.7)
-  patch=[i for i,(p,w) in enumerate(points) if w>.5 and (p-ball).dot(forward)>toe.length*.15 and p.z<toe_floor+size*.035]
+  floor_z=min(p.z for p,w in points);size=max((ball-ankle).length,toe.length);toe_floor=min(p.z for p,w in points if w>toe_cutoff)
+  patch=[i for i,(p,w) in enumerate(points) if w>patch_cutoff and (p-ball).dot(forward)>toe.length*.15 and p.z<toe_floor+size*.035]
   if not patch:raise ValueError('Cannot identify the toe sole: '+tn)
   configs.append({'id':uuid.uuid4().hex[:12],'side':side,'source_foot':fn,'source_toe':tn,'shin':kn,'thigh':ln,'ankle':list(ankle),'ball':list(ball),'forward':list(forward),'hinge':list(hinge),'foot_q':[1,0,0,0],'toe_q':[1,0,0,0],'points':[(list(p),w) for p,w in points],'floor_z':floor_z,'ankle_clearance':ankle.z-floor_z,'ball_clearance':ball.z-floor_z,'size':size,'front_patch':patch,'tolerance':size*.001,'clearance':0.})
  ground_z=min(c['floor_z'] for c in configs)
