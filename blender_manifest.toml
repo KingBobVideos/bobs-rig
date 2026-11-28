@@ -1,0 +1,14 @@
+schema_version = "1.0.0"
+id = "bobs_rig"
+version = "0.2.0"
+name = "Bob's Rig"
+tagline = "Game animation controls around your original skeleton"
+maintainer = "King Bob"
+type = "add-on"
+tags = ["Animation", "Rigging"]
+blender_version_min = "5.2.0"
+license = ["SPDX:GPL-3.0-or-later"]
+copyright = ["2026 King Bob"]
+
+[build]
+paths_exclude_pattern = ["__pycache__/", "/.git/", "/*.zip", "*.pyc"]
