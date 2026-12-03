@@ -1,6 +1,6 @@
 schema_version = "1.0.0"
 id = "bobs_rig"
-version = "0.2.1"
+version = "0.2.2"
 name = "Bob's Rig"
 tagline = "Game animation controls around your original skeleton"
 maintainer = "King Bob"

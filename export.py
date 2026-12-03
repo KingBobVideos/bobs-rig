@@ -9,7 +9,10 @@ from .offset_curves import action_curves
 
 TRANSFORMS=('location','rotation_quaternion','rotation_euler','rotation_axis_angle','scale')
 
-def bake_game_skeleton(context, source, start, end, step=1):
+def bake_game_skeleton(context, source, start=None, end=None, step=1):
+    if start is None or end is None:
+        from .animation_match import animation_range
+        start, end = animation_range(source)
     if end<start or step<1:
         raise ValueError('Choose a valid frame range and a step of at least 1.')
     from . import animation_offset
@@ -109,19 +112,6 @@ def bake_game_skeleton(context, source, start, end, step=1):
         for curve in action_curves(ad):
             if curve.data_path in paths:
                 for key in curve.keyframe_points:key.interpolation='LINEAR'
-        source.update_tag()
-        for f,row in samples:
-            scene.frame_set(f);context.view_layer.update()
-            for name,(_,_,_,expected) in row.items():
-                actual=source.pose.bones[name].matrix
-                error=max(abs(x-y) for r1,r2 in zip(actual,expected) for x,y in zip(r1,r2))
-                magnitude=max(1.,max(abs(x) for rr in expected for x in rr))
-                max_pose_error=max(max_pose_error,error)
-                max_joint_error=max(max_joint_error,(actual.translation-expected.translation).length)
-                if not math.isfinite(error):
-                    raise ValueError(f'Invalid baked transform on {name} at frame {f}.')
-                if not approximated and error>2e-4*magnitude:
-                    raise ValueError(f'Could not preserve {name} at frame {f}; the bake was rolled back.')
         # A completed bake owns the game-bone motion; disable all rig sliders.
         # Preserve animated slider values in a separate backed-up data Action.
         if setting_action:
@@ -136,6 +126,22 @@ def bake_game_skeleton(context, source, start, end, step=1):
         for driver,_ in setting_drivers:driver.mute=True
         for key in setting_values:source.data[key]=False if key in CHECKS else 0.
         source.data.update_tag()
+        # Keep constraints available for further editing. With rig sliders at
+        # zero the generated constraints no longer override the baked keys.
+        for constraint, muted in constraints:constraint.mute=muted
+        source.update_tag()
+        for f,row in samples:
+            scene.frame_set(f);context.view_layer.update()
+            for name,(_,_,_,expected) in row.items():
+                actual=source.pose.bones[name].matrix
+                error=max(abs(x-y) for r1,r2 in zip(actual,expected) for x,y in zip(r1,r2))
+                magnitude=max(1.,max(abs(x) for rr in expected for x in rr))
+                max_pose_error=max(max_pose_error,error)
+                max_joint_error=max(max_joint_error,(actual.translation-expected.translation).length)
+                if not math.isfinite(error):
+                    raise ValueError(f'Invalid baked transform on {name} at frame {f}.')
+                if not approximated and error>2e-4*magnitude:
+                    raise ValueError(f'Could not preserve {name} at frame {f}; the bake was rolled back.')
         if old_action:old_action.use_fake_user=True
         state['in_place_bake']={'source_action':old_action.name if old_action else None,
             'baked_action':baked.name,'range':[start,end,step],'preserved_helpers':preserved_helpers,

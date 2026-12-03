@@ -131,7 +131,7 @@ class BOBRIG_OT_Bake(bpy.types.Operator):
             return {'CANCELLED'}
         s = a.bobs_rig
         try:
-            bones, frames = bake_game_skeleton(context, a, s.frame_start, s.frame_end, s.step)
+            bones, frames = bake_game_skeleton(context, a)
         except Exception as exc:
             self.report({'ERROR'}, str(exc))
             return {'CANCELLED'}
@@ -217,15 +217,11 @@ class BOBRIG_PT_Main(bpy.types.Panel):
                         box.prop(p, '[' + json.dumps(key) + ']', text=key)
         box = layout.box()
         box.label(text='Game Animation Export', icon='EXPORT')
-        row = box.row(align=True)
-        row.prop(s, 'frame_start')
-        row.prop(s, 'frame_end')
-        box.prop(s, 'step')
         box.operator('bobs_rig.bake_export', icon='ACTION')
-        box.label(text='Bakes original bones in place.')
+        box.label(text='Full animation; constraints retained.')
         layout.separator()
         layout.operator('bobs_rig.remove', icon='TRASH')
-        layout.label(text="Bob's Rig 0.2.1")
+        layout.label(text="Bob's Rig 0.2.2")
 
 
 CLASSES = (BOBRIG_Settings, BOBRIG_OT_Detect, BOBRIG_OT_Build, BOBRIG_OT_Remove,
