@@ -35,12 +35,22 @@ class AnimationSession:
         else:
             print('Animation Transform:', message)
 
+    def target(self, name):
+        return self.obj if self.object_mode else self.obj.pose.bones[name]
+
+    def selection(self, context):
+        if self.object_mode:
+            if context.object == self.obj and self.obj.select_get() and len(context.selected_objects) == 1:
+                return [self.obj], self.obj
+            return [], None
+        return list(context.selected_pose_bones or []), context.active_pose_bone
+
     def valid(self):
         try:
             return (self.window.screen == self.screen and self.area.type == 'VIEW_3D'
                     and any(a == self.area for a in self.screen.areas)
                     and any(r == self.region for r in self.area.regions)
-                    and self.obj.mode == 'POSE' and self.obj.animation_data is not None
+                    and self.obj.mode == self.start_mode and self.obj.animation_data is not None
                     and self.obj.animation_data.action == self.action
                     and getattr(self.obj.animation_data, 'action_slot', None) == self.slot)
         except (ReferenceError, AttributeError):
@@ -54,9 +64,10 @@ class AnimationSession:
         self.groups = {}
         self.auto_key_enabled = False
         try:
-            bone = context.active_pose_bone
-            selected = context.selected_pose_bones or []
             self.obj = context.object
+            self.start_mode = context.mode
+            self.object_mode = context.mode == 'OBJECT'
+            selected, bone = self.selection(context)
             self.bone = bone
             self.scene = context.scene
             self.area = context.area
@@ -69,7 +80,10 @@ class AnimationSession:
             self.entry_frame, self.entry_subframe = self.frame, self.subframe
             ad = self.obj.animation_data
             if ad is None or ad.action is None:
-                raise ValueError("This armature needs an active Action with keyframes.")
+                raise ValueError("The target needs an active Action with keyframes.")
+            if self.object_mode and not any(fc.data_path in {'location','rotation_euler','rotation_quaternion','scale'}
+                                            and len(fc.keyframe_points) for fc in action_curves(ad)):
+                raise ValueError("No object transform keys. Use Pose Mode for bone animation.")
             if getattr(ad, 'use_tweak_mode', False):
                 raise ValueError("Exit NLA Tweak Mode first.")
             if getattr(ad, 'use_nla', False) and any(not t.mute and len(t.strips) for t in ad.nla_tracks):
@@ -134,7 +148,7 @@ class AnimationSession:
             rot_prop = 'rotation_quaternion' if rotation_mode == 'QUATERNION' else 'rotation_euler'
             curves = action_curves(ad)
             specs = {'G': ('location', 3), 'R': (rot_prop, 4 if rot_prop.endswith('quaternion') else 3), 'S': ('scale', 3)}
-            paths = {bone.path_from_id(p) for p, _ in specs.values()}
+            paths = {p if self.object_mode else bone.path_from_id(p) for p, _ in specs.values()}
             relevant = [fc for fc in curves if fc.data_path in paths]
             frames = {frame_id(k.co.x) for fc in relevant for k in fc.keyframe_points}
             if not frames:
@@ -196,13 +210,13 @@ class AnimationSession:
         if supported:
             name = active_name if active_name in supported else supported[-1]
             if self.bone is None or self.bone.name != name or prepare:
-                self.activate_bone(self.obj.pose.bones[name])
+                self.activate_bone(self.target(name))
         if changed or prepare:
             self.area.tag_redraw()
 
     def bind_name(self, name):
         # Switch the working references without changing Blender's real selection.
-        self.activate_bone(self.obj.pose.bones[name])
+        self.activate_bone(self.target(name))
 
     def for_selected(self, callback):
         active = self.bone.name
@@ -517,27 +531,65 @@ class AnimationSession:
             self.editor_pending = None
             self.record_history(before, 'Edit offset curves')
 
+    offsets_only = False
+
     def toggle_offset_filter(self):
-        if self.filters:
+        if self.offsets_only:
             self.restore_filters()
+        else:
+            self.enable_offset_filters()
+        self.area.tag_redraw()
+
+    def enable_offset_filters(self):
+        self.offsets_only = True
+        self.sync_offset_filters(preload=True)
+        bpy.msgbus.clear_by_owner(self)
+        for prop in ('type', 'ui_type'):
+            bpy.msgbus.subscribe_rna(key=(bpy.types.Area, prop), owner=self,
+                                     args=(self,), notify=type(self).on_offset_editor_change)
+
+    def on_offset_editor_change(self):
+        if _ACTIVE is self and self.offsets_only and self.valid():
+            self.sync_offset_filters(preload=True)
+
+    def sync_offset_filters(self, preload=False):
+        if not self.offsets_only:
             return
+        # Blender caches each editor's settings in a separate Space. Prime
+        # inactive editors before switching, and cover newly created spaces
+        # on Area changes. The session timer only checks visible editors.
+        prefix = OFFSET_PREFIX.strip()
         for area in self.screen.areas:
-            if area.type not in {'DOPESHEET_EDITOR', 'GRAPH_EDITOR'}:
-                continue
-            ds = getattr(area.spaces.active, 'dopesheet', None)
-            if ds is not None:
-                self.filters[area.as_pointer()] = (area, ds, ds.filter_text)
-                ds.filter_text = OFFSET_PREFIX.strip()
-                area.tag_redraw()
+            spaces = area.spaces if preload else (area.spaces.active,)
+            for space in spaces:
+                if space.type not in {'DOPESHEET_EDITOR', 'GRAPH_EDITOR'}:
+                    continue
+                ds = space.dopesheet
+                key = space.as_pointer()
+                if key not in self.filters:
+                    self.filters[key] = ds.filter_text
+                if ds.filter_text != prefix:
+                    ds.filter_text = prefix
+                    if space == area.spaces.active:
+                        area.tag_redraw()
 
     def restore_filters(self):
-        for area, ds, old in self.filters.values():
-            try:
-                ds.filter_text = old
-                area.tag_redraw()
-            except ReferenceError:
-                pass
-        self.filters.clear()
+        self.offsets_only = False
+        bpy.msgbus.clear_by_owner(self)
+        if not self.filters:
+            return
+        try:
+            # Include inactive spaces and skip editors that have been closed.
+            for area in self.screen.areas:
+                for space in area.spaces:
+                    old = self.filters.get(space.as_pointer())
+                    if old is not None and space.type in {'DOPESHEET_EDITOR', 'GRAPH_EDITOR'}:
+                        space.dopesheet.filter_text = old
+                        area.tag_redraw()
+        except ReferenceError:
+            pass
+        finally:
+            self.filters.clear()
 
     def commit_gesture(self):
         before = self.gesture_before
@@ -609,7 +661,7 @@ class AnimationSession:
         self.gesture_roots = set(self.gesture)
         if self.pivot_mode != 'INDIVIDUAL_ORIGINS' and kind in 'RS':
             for name in self.gesture:
-                parent = self.obj.pose.bones[name].parent
+                parent = self.target(name).parent
                 while parent is not None:
                     if parent.name in self.gesture:
                         self.gesture_roots.discard(name)
@@ -633,24 +685,31 @@ class AnimationSession:
         # The translation channel coordinate system incorporates rest pose,
         # parent pose and Blender's bone inheritance settings at this frame.
         pb = self.bone
-        def pose_from_basis(basis):
-            if pb.parent:
-                return pb.bone.convert_local_to_pose(basis, pb.bone.matrix_local,
-                    parent_matrix=pb.parent.matrix, parent_matrix_local=pb.parent.bone.matrix_local)
-            return pb.bone.convert_local_to_pose(basis, pb.bone.matrix_local)
-        basis = pb.matrix_basis.copy()
-        origin = pose_from_basis(basis).translation
-        columns = []
-        for i in range(3):
-            b = basis.copy()
-            v = b.translation.copy()
-            v[i] += 1
-            b.translation = v
-            columns.append(self.obj.matrix_world.to_3x3() @ (pose_from_basis(b).translation - origin))
-        channel = Matrix(columns).transposed()
+        if self.object_mode:
+            parent = pb.matrix_world @ pb.matrix_basis.inverted_safe()
+            channel = parent.to_3x3()
+            local = pb.matrix_world.to_quaternion()
+            pivot = pb.matrix_world.translation.copy()
+        else:
+            pivot = self.obj.matrix_world @ pb.head
+            def pose_from_basis(basis):
+                if pb.parent:
+                    return pb.bone.convert_local_to_pose(basis, pb.bone.matrix_local,
+                        parent_matrix=pb.parent.matrix, parent_matrix_local=pb.parent.bone.matrix_local)
+                return pb.bone.convert_local_to_pose(basis, pb.bone.matrix_local)
+            basis = pb.matrix_basis.copy()
+            origin = pose_from_basis(basis).translation
+            columns = []
+            for i in range(3):
+                b = basis.copy()
+                v = b.translation.copy()
+                v[i] += 1
+                b.translation = v
+                columns.append(self.obj.matrix_world.to_3x3() @ (pose_from_basis(b).translation - origin))
+            channel = Matrix(columns).transposed()
+            local = (self.obj.matrix_world @ pb.matrix).to_quaternion()
+            parent = self.obj.matrix_world @ pb.parent.matrix if pb.parent else self.obj.matrix_world
         base = self.offsets[kind].copy()
-        local = (self.obj.matrix_world @ pb.matrix).to_quaternion()
-        parent = self.obj.matrix_world @ pb.parent.matrix if pb.parent else self.obj.matrix_world
         # Euler gimbal axes are instantaneous axes, not necessarily orthogonal.
         # Compute their directions from the change in the Euler rotation matrix.
         gimbal = local.to_matrix()
@@ -667,13 +726,13 @@ class AnimationSession:
         self.gesture[pb.name] = dict(
             base=base, rotation_base=base.copy(),
             location_base=self.offsets['G'].copy(),
-            orbit_origin=self.obj.matrix_world @ pb.head,
+            orbit_origin=pivot,
             gesture_keys={f: v.copy() for f, v in self.offset_keys[kind].items()},
             world_to_channel=channel.inverted_safe(), channel_rotation=channel.to_quaternion(),
             local_to_world=local,
             parent_basis=parent.to_quaternion().to_matrix(),
             gimbal_basis=gimbal,
-            pivot=self.obj.matrix_world @ pb.head)
+            pivot=pivot)
 
     def apply_gesture(self):
         kind = self.kind
@@ -705,7 +764,7 @@ class AnimationSession:
                         world_delta = (radial - along if self.plane else along) * (factor - 1)
                 local_delta = data['world_to_channel'] @ world_delta
                 for i, locked in enumerate(self.bone.lock_location):
-                    if locked or self.bone.bone.use_connect:
+                    if locked or (not self.object_mode and self.bone.bone.use_connect):
                         local_delta[i] = 0
                     elif abs(local_delta[i]) < EPS:
                         local_delta[i] = 0
@@ -726,7 +785,7 @@ class AnimationSession:
             # Switching between trackball and regular rotation starts a new
             # input segment, without losing already-applied orbital movement.
             data['location_base'] = self.states[name]['offsets']['G'].copy()
-            data['orbit_origin'] = self.obj.matrix_world @ self.obj.pose.bones[name].head
+            data['orbit_origin'] = (self.obj.matrix_world.translation.copy() if self.object_mode else self.obj.matrix_world @ self.target(name).head)
         self.start = self.mouse_xy(event)
         self.last = self.start.copy()
         self.rotation_angle = 0.0
@@ -950,8 +1009,7 @@ class AnimationSession:
         if not self.external_selection_dirty and not prepare:
             return
         with context.temp_override(window=self.window, area=self.area, region=self.region):
-            selected = list(context.selected_pose_bones or [])
-            active = context.active_pose_bone
+            selected, active = self.selection(context)
         self.sync_selection(selected, active, prepare=prepare)
         self.external_selection_dirty = False
 
@@ -1031,7 +1089,7 @@ class AnimationSession:
 
     def rotation_allowed(self):
         if any(any(pb.lock_rotation) or (pb.rotation_mode == 'QUATERNION' and pb.lock_rotations_4d and pb.lock_rotation_w)
-               for pb in (self.obj.pose.bones[name] for name in self.selected_names)):
+               for pb in (self.target(name) for name in self.selected_names)):
             self.report({'WARNING'}, 'Rotation with locked axes is not supported in this version.')
             return False
         return True
@@ -1181,6 +1239,7 @@ class AnimationSession:
 
     def cleanup(self):
         global _ACTIVE
+        self.restore_filters()
         if hasattr(self, "native_auto_key"):
             self.scene.tool_settings.use_keyframe_insert_auto = self.native_auto_key
         self.restore_mode_appearance()
@@ -1225,7 +1284,6 @@ class AnimationSession:
                         for fc in group.curves:
                             if fc is not None:
                                 fc.lock = False
-                self.restore_filters()
                 self.action.update_tag()
                 self.obj.update_tag()
             except Exception as exc:
@@ -1246,7 +1304,7 @@ def session_in_context(context):
     if s is None or not s.valid():
         return None
     if (context.window != s.window or context.area != s.area
-            or context.region != s.region or context.mode != 'POSE'
+            or context.region != s.region or context.mode != s.start_mode
             or context.object != s.obj):
         return None
     return s
@@ -1267,6 +1325,7 @@ def session_tick():
             s.cleanup()
         return None
     try:
+        s.sync_offset_filters()
         if s.kind is None:
             offset_native.sync(s)
             s.sync_playback_frame()
@@ -1286,13 +1345,17 @@ def session_tick():
 class BOBRIG_OT_AnimationOffset(bpy.types.Operator):
     bl_idname = 'bobs_rig.animation_offset'
     bl_label = 'Offset Animation'
-    bl_description = 'Edit animated pose offsets without locking Blender UI'
+    bl_description = 'Edit object or pose offsets without locking Blender UI'
 
     @classmethod
     def poll(cls, context):
         return (_ACTIVE is None and context.area is not None
-                and context.area.type == 'VIEW_3D' and context.mode == 'POSE'
-                and context.object is not None)
+                and context.area.type == 'VIEW_3D' and context.object is not None and context.object.is_editable
+                and (context.mode == 'POSE' or
+                     (context.mode == 'OBJECT' and context.object.select_get()
+                      and len(context.selected_objects) == 1
+                      and context.object.animation_data is not None
+                      and context.object.animation_data.action is not None)))
 
     def execute(self, context):
         s = AnimationSession()
@@ -1343,7 +1406,7 @@ class BOBRIG_OT_OffsetShortcut(bpy.types.Operator):
                 s.undo_redo(redo=(cmd == 'REDO'))
             else:
                 if not s.has_selection:
-                    self.report({'INFO'}, 'Select a pose bone first.')
+                    self.report({'INFO'}, 'Select the session object or a pose bone first.')
                     return {'FINISHED'}
                 s.stop_playback(context)
                 if cmd in 'GRS' and len(cmd) == 1:
@@ -1419,7 +1482,7 @@ class BOBRIG_OT_OffsetInsertChannels(bpy.types.Operator):
             s.external_selection_dirty = True
             s.sync_external_selection(context, prepare=True)
             if not s.has_selection:
-                self.report({'INFO'}, 'Select a pose bone first.')
+                self.report({'INFO'}, 'Select the session object or a pose bone first.')
                 return {'CANCELLED'}
             s.insert_manual_offsets(self.channels)
             return {'FINISHED'}
@@ -1494,7 +1557,7 @@ class BOBRIG_OT_OffsetKey(bpy.types.Operator):
     def poll(cls, context):
         s = _ACTIVE
         return (s is not None and s.valid() and context.window == s.window
-                and context.area == s.area and context.mode == 'POSE'
+                and context.area == s.area and context.mode == s.start_mode
                 and context.object == s.obj and s.kind is None)
 
     def execute(self, context):
@@ -1532,10 +1595,10 @@ def register_keymaps():
         for kmi in list(km.keymap_items):
             if kmi.idname in {'bobs_rig.animation_offset_shortcut', 'bobs_rig.animation_offset_editor'}:
                 km.keymap_items.remove(kmi)
-    # Both maps are WINDOW-region maps. Poll additionally restricts them to
-    # the session's specific viewport and active armature. Register in both
+    # These maps are WINDOW-region maps. Poll additionally restricts them to
+    # the session's specific viewport and active target. Register in each
     # because native transform shortcuts can live in either keymap.
-    for name, space in (('Pose', 'EMPTY'), ('3D View', 'VIEW_3D')):
+    for name, space in (('Object Mode', 'EMPTY'), ('Pose', 'EMPTY'), ('3D View', 'VIEW_3D')):
         km = kc.keymaps.new(name=name, space_type=space, region_type='WINDOW')
         def bind(key, command, **modifiers):
             kmi = km.keymap_items.new('bobs_rig.animation_offset_shortcut', key, 'PRESS', head=True, **modifiers)
@@ -1619,11 +1682,16 @@ def unregister():
 def draw_controls(layout, context):
     if _ACTIVE is None:
         layout.operator(BOBRIG_OT_AnimationOffset.bl_idname, icon='ACTION')
+        if context.mode != 'POSE':
+            if context.object and context.object.type == 'ARMATURE':
+                layout.label(text='Use Pose Mode for bones.')
+            elif not BOBRIG_OT_AnimationOffset.poll(context):
+                layout.label(text='Select one animated object.')
     else:
         row = layout.row(align=True)
         row.operator('bobs_rig.animation_offset_finish', text='Apply', icon='CHECKMARK').discard = False
         row.operator('bobs_rig.animation_offset_finish', text='Discard', icon='X').discard = True
-        layout.operator('bobs_rig.animation_offset_editor', text='Show All Channels' if _ACTIVE.filters else 'Show Offsets Only', icon='FILTER').command = 'FILTER'
+        layout.operator('bobs_rig.animation_offset_editor', text='Show All Channels' if _ACTIVE.offsets_only else 'Show Offsets Only', icon='FILTER').command = 'FILTER'
         armed = _ACTIVE.auto_key_enabled
         layout.operator('bobs_rig.animation_offset_key', text='Auto Key',
                         icon='RADIOBUT_ON' if armed else 'RADIOBUT_OFF',

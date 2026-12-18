@@ -15,7 +15,7 @@ def action_curves(ad):
             return bag.fcurves
     if hasattr(action, "fcurves"):
         return action.fcurves
-    raise ValueError("The active Action has no editable channel bag for this armature.")
+    raise ValueError("The active Action has no editable channel bag for this target.")
 
 
 def snapshot(fc):
@@ -41,7 +41,7 @@ class ChannelGroup:
         self.collection = collection
         self.bone = bone
         self.prop = prop
-        self.path = bone.path_from_id(prop)
+        self.path = prop if bone == bone.id_data else bone.path_from_id(prop)
         self.count = count
         self.defaults = tuple(getattr(bone, prop))
         self.original = [collection.find(self.path, index=i) for i in range(count)]
@@ -240,10 +240,10 @@ class NativeOffsets:
         for names in self.names.values():
             for name in names:
                 if name in bone or collection.find(self.path(name), index=0) is not None:
-                    raise ValueError('Existing animation offset channels found on this bone; remove them or use a clean Action first.')
+                    raise ValueError('Existing animation offset channels found on this target; remove them or use a clean Action first.')
 
     def path(self, name):
-        return self.bone.path_from_id() + '["' + name + '"]'
+        return ("" if self.bone == self.bone.id_data else self.bone.path_from_id()) + '["' + name + '"]'
 
     def curve(self, name):
         return self.collection.find(self.path(name), index=0)

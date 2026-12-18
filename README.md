@@ -6,7 +6,7 @@ Free Blender extension by King Bob for game animation controls around your exist
 
 Requires Blender 5.2 or newer. Tested on Blender 5.2.2 LTS on Windows.
 
-**[Download Bob's Rig 0.2.2](https://kingbobvideos.github.io/bobs-rig/bobs_rig-0.2.2.zip)**
+**[Download Bob's Rig 0.2.3](https://kingbobvideos.github.io/bobs-rig/bobs_rig-0.2.3.zip)**
 
 Disable the old legacy Bob's Rig add-on first. Then open Blender Preferences > Get Extensions > menu > Install from Disk and choose the ZIP.
 
@@ -26,7 +26,7 @@ Install Bob's Rig from that repository to receive future published updates. A ZI
 - Automatic foot and toe floor contact, including multi-toe chains
 - Shared spine/head target with calibrated aim helpers
 - Match controls to animation
-- Animation Offset mode with manual and automatic keying
+- Animation Offset for a single animated object or pose bones, with manual and automatic keying
 - Bake motion onto the existing game skeleton
 - Organized bone collections and blue controls
 

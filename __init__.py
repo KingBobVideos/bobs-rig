@@ -166,9 +166,12 @@ class BOBRIG_PT_Main(bpy.types.Panel):
     bl_category = "Bob's Rig"
     def draw(self, context):
         layout = self.layout
+        offset_box = layout.box()
+        offset_box.label(text='Animation Offset')
+        animation_offset.draw_controls(offset_box, context)
         a = rig.armature(context)
         if not a:
-            layout.label(text='Select a character armature.', icon='ARMATURE_DATA')
+            layout.label(text='Rig setup requires an armature.', icon='ARMATURE_DATA')
             return
         s = a.bobs_rig
         if rig.STATE not in a.data:
@@ -202,9 +205,6 @@ class BOBRIG_PT_Main(bpy.types.Panel):
                 box.prop(a.data, '[' + json.dumps(name) + ']', text=name, slider=name not in rig.CHECKS)
         layout.operator('bobs_rig.match', icon='CON_TRACKTO')
         layout.operator('bobs_rig.delete_control_keys', icon='KEYFRAME_HLT')
-        offset_box = layout.box()
-        offset_box.label(text='Animation Offset')
-        animation_offset.draw_controls(offset_box, context)
         layout.prop(s, 'show_tuning', emboss=False, icon='PREFERENCES')
         if s.show_tuning and options['build_feet']:
             layout.operator('bobs_rig.recalibrate', icon='FILE_REFRESH')
@@ -221,7 +221,7 @@ class BOBRIG_PT_Main(bpy.types.Panel):
         box.label(text='Full animation; constraints retained.')
         layout.separator()
         layout.operator('bobs_rig.remove', icon='TRASH')
-        layout.label(text="Bob's Rig 0.2.2")
+        layout.label(text="Bob's Rig 0.2.3")
 
 
 CLASSES = (BOBRIG_Settings, BOBRIG_OT_Detect, BOBRIG_OT_Build, BOBRIG_OT_Remove,

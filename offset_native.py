@@ -18,7 +18,7 @@ def latest_transform():
     return (op.as_pointer(),op.bl_idname) if op else (0,'')
 
 def capture(s):
-    s.native_pose={p.name:channels(p) for p in s.obj.pose.bones}
+    s.native_pose={p.name:channels(p) for p in ([s.obj] if s.object_mode else s.obj.pose.bones)}
     s.native_pose_time=(s.scene.frame_current,s.scene.frame_subframe)
     s.native_last_operator=latest_transform()[0]
 
@@ -45,8 +45,11 @@ def sync(s):
         capture(s)
         return
     if transaction is None:
-        selected=[p for p in s.obj.pose.bones if p.select]
-        active=s.obj.pose.bones.get(s.obj.data.bones.active.name) if s.obj.data.bones.active else None
+        if s.object_mode:
+            selected,active=s.selection(bpy.context)
+        else:
+            selected=[p for p in s.obj.pose.bones if p.select]
+            active=s.obj.pose.bones.get(s.obj.data.bones.active.name) if s.obj.data.bones.active else None
         observed={p.name:channels(p) for p in selected}
         originals={n:s.native_pose.get(n,values) for n,values in observed.items()}
         if not any(changed(originals[n],v) for n,v in observed.items()):
@@ -65,7 +68,7 @@ def sync(s):
                      'last':None}
         s.native_transform=transaction
     else:
-        observed={n:channels(s.obj.pose.bones[n]) for n in transaction['names']}
+        observed={n:channels(s.target(n)) for n in transaction['names']}
     if not modal and all(not changed(transaction['pose'][n],observed[n]) for n in transaction['names']):
         s.restore_history(transaction['before'])
         s.native_transform=None

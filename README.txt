@@ -1,11 +1,11 @@
-BOB'S RIG 0.2.2 - FREE BLENDER EXTENSION
+BOB'S RIG 0.2.3 - FREE BLENDER EXTENSION
 
 INSTALLATION
 Requires Blender 5.2 or newer; tested in Blender 5.2.2 LTS on Windows.
 1. Disable the old legacy Bob's Rig add-on before enabling this extension.
    They provide the same controls and must not be enabled together.
 2. Open Preferences > Get Extensions > menu > Install from Disk.
-3. Select bobs_rig-0.2.2.zip and enable the extension.
+3. Select bobs_rig-0.2.3.zip and enable the extension.
 4. Select your armature and open the Bob's Rig sidebar in the 3D View.
 
 Existing character rigs are not rebuilt by installation. Their saved bone
@@ -122,7 +122,10 @@ If Blender blocks scripted drivers, allow execution only for your own trusted
 rig file. The add-on does not change global Python execution preferences.
 
 ANIMATION OFFSET (integrated editing tool)
-Select animated pose bones or rig controls, then click Offset Animation.
+Select one animated object in Object Mode or animated bones in Pose Mode,
+then click Offset Animation. No control rig is required.
+Show Offsets Only follows editor switches between the Timeline, Dope Sheet
+and Graph Editor. Show All Channels restores each previous search.
 Use G / R / S in the viewport to adjust their animation. X / Y / Z constrains
 an axis; Shift gives fine control and numeric input is supported. Apply keeps
 the offset action; Discard returns to the original action. The source action
